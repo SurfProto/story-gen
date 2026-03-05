@@ -1,0 +1,226 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  directUrl  = env("DIRECT_URL")
+  extensions = [vector, pgcrypto]
+}
+
+model Profile {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  authUserId    String   @unique @map("auth_user_id") @db.Uuid
+  username      String?  @unique
+  displayName   String?
+  avatarUrl     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  stories       Story[]
+  series        Series[]
+  ratings       Rating[]
+  favorites     Favorite[]
+  userTheme     UserTheme?
+  characters    Character[]
+
+  @@map("profiles")
+}
+
+model Series {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title       String
+  profileId   String   @map("profile_id") @db.Uuid
+  profile     Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  stories     Story[]
+
+  createdAt   DateTime @default(now())
+
+  @@map("series")
+}
+
+model Story {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title         String
+  premise       String?
+  visibility    Visibility @default(PRIVATE)
+  seriesId      String?  @map("series_id") @db.Uuid
+  profileId     String   @map("profile_id") @db.Uuid
+
+  profile       Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  series        Series?  @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+
+  chapters      StoryChapter[]
+  lorebookEntries LorebookEntry[]
+  tags          StoryTag[]
+  characters    Character[]
+  worldRules    WorldRule[]
+  ratings       Rating[]
+  favorites     Favorite[]
+  moderationFlags ModerationFlag[]
+  sceneBranches SceneBranch[]
+  costLogs      GenerationCostLog[]
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("stories")
+}
+
+enum Visibility {
+  PUBLIC
+  PRIVATE
+}
+
+model StoryChapter {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  storyId   String   @map("story_id") @db.Uuid
+  order     Int
+  title     String?
+  content   String
+
+  story     Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+
+  @@unique([storyId, order])
+  @@map("story_chapters")
+}
+
+model SceneBranch {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  storyId         String   @map("story_id") @db.Uuid
+  parentChapterId String?  @map("parent_chapter_id") @db.Uuid
+  choiceText      String
+  nextContent     String?
+
+  story           Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+
+  createdAt       DateTime @default(now())
+
+  @@map("scene_branches")
+}
+
+model LorebookEntry {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  storyId     String   @map("story_id") @db.Uuid
+  triggerKeys String[] @default([])
+  content     String
+  metadata    Json?
+  embedding   Unsupported("vector(1536)")?
+
+  story       Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+
+  @@map("lorebook_entries")
+}
+
+model Character {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  storyId    String   @map("story_id") @db.Uuid
+  name       String
+  description String
+  cardJson   Json?
+  profileId  String?  @map("profile_id") @db.Uuid
+
+  story      Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  profile    Profile? @relation(fields: [profileId], references: [id])
+
+  @@map("characters")
+}
+
+model WorldRule {
+  id      String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  storyId String @map("story_id") @db.Uuid
+  rule    String
+
+  story   Story  @relation(fields: [storyId], references: [id], onDelete: Cascade)
+
+  @@map("world_rules")
+}
+
+model Tag {
+  id        String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String     @unique
+  storyTags StoryTag[]
+
+  @@map("tags")
+}
+
+model StoryTag {
+  storyId String @db.Uuid
+  tagId   String @db.Uuid
+
+  story   Story @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  tag     Tag   @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([storyId, tagId])
+  @@map("story_tags")
+}
+
+model Rating {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  storyId   String   @map("story_id") @db.Uuid
+  profileId String   @map("profile_id") @db.Uuid
+  score     Int
+  comment   String?
+
+  story     Story    @relation(fields: [storyId], references: [id])
+  profile   Profile  @relation(fields: [profileId], references: [id])
+
+  @@unique([storyId, profileId])
+  @@map("ratings")
+}
+
+model Favorite {
+  id        String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  storyId   String @map("story_id") @db.Uuid
+  profileId String @map("profile_id") @db.Uuid
+
+  story     Story  @relation(fields: [storyId], references: [id])
+  profile   Profile @relation(fields: [profileId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([storyId, profileId])
+  @@map("favorites")
+}
+
+model ModerationFlag {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  storyId     String   @map("story_id") @db.Uuid
+  flaggedTags String[] @default([])
+  reviewed    Boolean  @default(false)
+  adminNotes  String?
+
+  story       Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime @default(now())
+
+  @@map("moderation_flags")
+}
+
+model GenerationCostLog {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  storyId       String   @map("story_id") @db.Uuid
+  tokensUsed    Int
+  estimatedCost Float
+  modelUsed     String
+  action        String
+
+  story         Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+
+  createdAt     DateTime @default(now())
+
+  @@map("generation_cost_logs")
+}
+
+model UserTheme {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profileId  String  @unique @map("profile_id") @db.Uuid
+  themeName  String  @default("default")
+  customCss  Json?
+
+  profile    Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@map("user_themes")
+}
