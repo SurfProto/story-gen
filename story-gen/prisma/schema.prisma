@@ -5,8 +5,6 @@ generator client {
 
 datasource db {
   provider   = "postgresql"
-  url        = env("DATABASE_URL")
-  directUrl  = env("DIRECT_URL")
   extensions = [vector, pgcrypto]
 }
 
@@ -45,6 +43,8 @@ model Story {
   id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   title         String
   premise       String?
+  outline       Json?
+  costLog       Json?
   visibility    Visibility @default(PRIVATE)
   seriesId      String?  @map("series_id") @db.Uuid
   profileId     String   @map("profile_id") @db.Uuid
